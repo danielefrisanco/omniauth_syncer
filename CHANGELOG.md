@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.2.1 — 2026-12-24
+
+Documentation, fixtures and CI. The code in `lib/` behaves as in 0.2.0.
+
+- **`on_conflict: :link` now takes effect against SecureSSOHub. Check whether you want it.** The hub confirms email
+  addresses and sends `email_verified: true`, so `:link` really attaches a hub account to an existing local row with the
+  same address. Before, the hub always sent `false` and `:link` always raised. Use `:link` only if your app verified its
+  own addresses too: otherwise whoever registered the address locally beforehand shares the row after the link.
+  `:raise` stays the default.
+- README: with `omniauth-ssoprovider` 0.1.2, `:link` needs
+  `config.email_verified_path = 'extra.raw_info.email_verified'`. The setting existed but wasn't documented.
+- README: the auth hash example shows `credentials`, which omniauth-oauth2 always adds, and `email_verified: true`.
+- README: an auth hash without roles means "unknown", not "none", because the hub sends roles only from
+  `/api/v1/userinfo`.
+
+### Internal
+
+- Both auth hash fixtures have `credentials` and `email_verified: true`. New specs cover `:link` with the 0.1.2 auth
+  hash.
+- CI also runs on Ruby 4.0, with the newest releases instead of the lockfile (Active Record 8.1).
+- `Gemfile.lock` refreshed. It had omniauth 2.1.4, affected by CVE-2026-63183 (fixed in 2.2.0).
+
 ## 0.2.0 — 2026-09-24
 
 ### Breaking

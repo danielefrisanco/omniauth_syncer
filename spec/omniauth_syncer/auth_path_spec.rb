@@ -40,7 +40,7 @@ RSpec.describe OmniauthSyncer::AuthPath do
       auth_hash = OmniAuth::AuthHash.new(auth_fixture('auth_hash_0_2_0'))
 
       expect(described_class.dig(auth_hash, 'info.email')).to eq('alice@example.com')
-      expect(described_class.dig(auth_hash, 'extra.email_verified')).to be(false)
+      expect(described_class.dig(auth_hash, 'extra.email_verified')).to be(true)
       expect(described_class.dig(auth_hash, 'extra.id_token.iss')).to eq('https://hub.example.com')
     end
 
