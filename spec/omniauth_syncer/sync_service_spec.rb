@@ -10,17 +10,17 @@ RSpec.describe OmniauthSyncer::SyncService do
   end
 
   describe 'creating and updating' do
-    it 'creates a user from the 0.2.0 auth hash' do
-      user = sync
+    %w[auth_hash_0_1_2 auth_hash_0_2_0].each do |fixture|
+      it "creates a user from #{fixture} with the default mappings and stores no credentials" do
+        auth = auth_fixture(fixture)
+        expect(auth['credentials']).to match('token' => be_present, 'expires_at' => be_an(Integer), 'expires' => true)
 
-      expect(user).to be_persisted
-      expect(user).to have_attributes(uid: uid, email: 'alice@example.com', name: 'Alice Smith', admin: false)
-    end
+        user = sync(auth)
 
-    it 'creates a user from the 0.1.2 auth hash with the default mappings' do
-      user = sync(auth_fixture('auth_hash_0_1_2'))
-
-      expect(user).to have_attributes(uid: uid, email: 'alice@example.com', name: 'Alice Smith')
+        expect(user).to be_persisted
+        expect(user).to have_attributes(uid: uid, email: 'alice@example.com', name: 'Alice Smith', admin: false)
+        expect(user.attributes.values).not_to include(auth['credentials']['token'])
+      end
     end
 
     it 'accepts an OmniAuth::AuthHash and symbol-keyed hashes' do
@@ -129,6 +129,7 @@ RSpec.describe OmniauthSyncer::SyncService do
 
       it 'writes false, which is a value and not blank' do
         config.mappings[:email_verified] = OmniauthSyncer::Mappings::EMAIL_VERIFIED
+        auth['extra']['email_verified'] = false
 
         expect(sync.reload.email_verified).to be(false)
       end
@@ -277,8 +278,6 @@ RSpec.describe OmniauthSyncer::SyncService do
       before { config.on_conflict = :link }
 
       it 'attaches the uid to a pre-SSO row when the email is verified' do
-        auth['extra']['email_verified'] = true
-
         user = sync
 
         expect(user).to eq(holder)
@@ -287,13 +286,14 @@ RSpec.describe OmniauthSyncer::SyncService do
       end
 
       it 'raises when the email is not verified' do
+        auth['extra']['email_verified'] = false
+
         expect { sync }.to raise_error(OmniauthSyncer::ConflictError, /the email is not verified/)
         expect(holder.reload.uid).to be_nil
       end
 
       it 'raises when the row already has another uid, even with a verified email' do
         holder.update!(uid: 'stale-user-x')
-        auth['extra']['email_verified'] = true
 
         expect { sync }.to raise_error(OmniauthSyncer::ConflictError, /that user already has a uid/)
         expect(holder.reload.uid).to eq('stale-user-x')
@@ -301,16 +301,32 @@ RSpec.describe OmniauthSyncer::SyncService do
 
       it 'raises when this uid already has its own row' do
         User.create!(uid: uid, email: 'old@example.com')
-        auth['extra']['email_verified'] = true
 
         expect { sync }.to raise_error(OmniauthSyncer::ConflictError, /this uid already has its own user/)
       end
 
       it 'reads email_verified from a configured path' do
         config.email_verified_path = 'extra.raw_info.email_verified'
-        auth['extra']['raw_info']['email_verified'] = true
+        auth['extra']['email_verified'] = false
 
         expect(sync).to eq(holder)
+      end
+
+      context 'with the 0.1.2 auth hash, which has no extra.email_verified' do
+        let(:auth) { auth_fixture('auth_hash_0_1_2') }
+
+        it 'attaches the uid when email_verified_path points at raw_info' do
+          config.email_verified_path = 'extra.raw_info.email_verified'
+
+          expect(sync).to eq(holder)
+          expect(holder.reload).to have_attributes(uid: uid, email: 'alice@example.com', name: 'Alice Smith')
+          expect(User.count).to eq(1)
+        end
+
+        it 'raises with the default email_verified_path' do
+          expect { sync }.to raise_error(OmniauthSyncer::ConflictError, /the email is not verified/)
+          expect(holder.reload.uid).to be_nil
+        end
       end
     end
   end

@@ -30,25 +30,30 @@ With `omniauth-ssoprovider` 0.2.0, a hub login produces:
 
 ```ruby
 {
-  "provider" => "ssoprovider",                    # or whatever name the strategy is mounted under
-  "uid"      => "<sso_id>",                       # stable UUID, the hub's `sub`
-  "info"     => { "name" => "…", "email" => "…" }, # each nil without its scope
-  "extra"    => {
+  "provider"    => "ssoprovider",                     # or whatever name the strategy is mounted under
+  "uid"         => "<sso_id>",                        # stable UUID, the hub's `sub`
+  "info"        => { "name" => "…", "email" => "…" }, # each nil without its scope
+  "credentials" => {                                  # added by omniauth-oauth2
+    "token"      => "<RS256 JWT, 10 min>",
+    "expires_at" => 1758200000,
+    "expires"    => true
+  },
+  "extra"       => {
     "raw_info"       => { "id" => "<sso_id>", "sub" => "<sso_id>", "name" => "…",
-                          "email" => "…", "email_verified" => false, "roles" => ["admin"] },
+                          "email" => "…", "email_verified" => true, "roles" => ["admin"] },
     "access_token"   => "<RS256 JWT, 10 min>",
     "refresh_token"  => "<opaque or nil>",
     "expires_at"     => 1758200000,
     "id_token"       => { "sub" => "…", "iss" => "…", "aud" => "…", "nonce" => "…" },
     "roles"          => ["admin"],                # or []
-    "email_verified" => false,
+    "email_verified" => true,                     # false for an unconfirmed address
     "scope"          => ["openid", "profile", "email"]
   }
 }
 ```
 
-`omniauth-ssoprovider` 0.1.2 gives the same `provider`, `uid` and `info`. Its `extra` holds only `raw_info` and
-`access_token`. The default mappings work with both versions.
+`omniauth-ssoprovider` 0.1.2 gives the same `provider`, `uid`, `info` and `credentials`. Its `extra` holds only
+`raw_info` and `access_token`. The default mappings work with both versions.
 
 Treat `uid` as the only stable identity. Users can change their email on the hub.
 
@@ -97,9 +102,9 @@ Two mappings are ready to use for the hub, and neither is enabled by default:
 
 `roles` is the hub's assertion that a user is a hub administrator. It is not an entitlement system.
 
-The hub sends roles only from `/api/v1/userinfo`, so `ADMIN` needs the strategy's `user_info_url:
-'/api/v1/userinfo'`. If the strategy uses `/oauth/userinfo` or has userinfo turned off, admins arrive with `roles: []`,
-and `ADMIN` revokes their flag.
+The hub sends roles only from `/api/v1/userinfo`, so an auth hash without roles means "unknown", not "none". `ADMIN`
+needs the strategy's `user_info_url: '/api/v1/userinfo'`. If the strategy uses `/oauth/userinfo` or has userinfo turned
+off, admins arrive with `roles: []`. `ADMIN` can't tell that from a user without roles, and revokes their flag.
 
 ### Nil values and `clear_blank`
 
@@ -139,8 +144,18 @@ known user changes to an email that another row holds. Typical causes:
 `:link` never overwrites another uid, even when the email is verified. Doing so would hand user X's local account to
 user Y.
 
-The hub reports `email_verified: false` for everyone until it gets email confirmation (hub TODO T26). Until then,
-`:link` always raises against the hub.
+**When `:link` is safe.** Hub users confirm their email address, and the hub sends `email_verified: true` with the
+`email` scope. `:link` therefore really attaches a hub account to an existing local row with the same address. Use it
+only if your app verified its own addresses too. Otherwise someone could have registered a victim's address locally
+beforehand. After the link, both would share that row: the attacker through the old local login, the victim through
+the hub. If you aren't sure, keep `:raise`, the default.
+
+`:link` reads the flag from `extra.email_verified`. Strategy 0.1.2 doesn't send that key, so `:link` always raises there
+until you point it at the raw userinfo:
+
+```ruby
+config.email_verified_path = 'extra.raw_info.email_verified'
+```
 
 If the same user's first login arrives twice at once, both requests try to insert the row. The one that loses the race
 gets `ActiveRecord::RecordNotUnique`, looks the user up once more and updates the row the other request created. This
@@ -178,6 +193,8 @@ The gem never stores tokens unless you map them yourself:
 - **`extra.access_token`** lives for 10 minutes. Don't persist it. Use it during the callback, or keep it in memory.
 - **`extra.refresh_token`**, if you do store it, must be encrypted, for example with `encrypts :sso_refresh_token`
   (Rails 7+ ActiveRecord encryption).
+- **`credentials`** also carries tokens: `credentials.token`, and `credentials.refresh_token` when the hub issues one.
+  The same rules apply.
 
 ## Callback controller
 
@@ -291,6 +308,9 @@ bundle exec rake build
 
 The specs use an in-memory SQLite database, so no Rails app is needed. Fixture auth hashes for strategy 0.2.0 and
 0.1.2 are in `spec/fixtures/`.
+
+`Gemfile.lock` is resolved on Ruby 3.1, the oldest supported version, so it holds Active Record 7.2. The Ruby 4.0 CI
+job ignores it and tests the newest releases.
 
 ## License
 
