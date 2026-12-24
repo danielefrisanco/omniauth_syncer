@@ -1,7 +1,7 @@
 PATH
   remote: .
   specs:
-    omniauth_syncer (0.2.1)
+    omniauth_syncer (0.2.2)
       activesupport (>= 6.1)
       omniauth (~> 2.0)
 
