@@ -1,10 +1,7 @@
 # frozen_string_literal: true
 
-# Inside Devise.setup in config/initializers/devise.rb.
+# Inside Devise.setup in config/initializers/devise.rb. Needs omniauth-ssoprovider 0.2.0 or later.
 Devise.setup do |config|
   config.omniauth :ssoprovider, ENV.fetch('SSO_CLIENT_ID'), ENV.fetch('SSO_CLIENT_SECRET'),
-                  strategy_class: OmniAuth::Strategies::SSOProvider,
-                  client_options: { site: ENV.fetch('SSO_HUB_URL') },
-                  user_info_url: '/api/v1/userinfo', # the only endpoint that returns roles
-                  scope: 'openid profile email'
+                  client_options: { site: ENV.fetch('SSO_HUB_URL') }
 end

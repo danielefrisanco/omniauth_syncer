@@ -91,11 +91,13 @@ module OmniauthSyncer
     end
 
     # A callable signals "clear" by returning a non-nil blank value itself.
+    # A missing key means the value is unknown, even when its scope was granted.
     def clearable?(source)
       return false if !@config.clear_blank || source.respond_to?(:call)
+      return false unless AuthPath.key?(@auth_hash, source)
 
       scope = @config.path_scopes[source.to_s]
-      scope ? scope_granted?(scope, source) : AuthPath.key?(@auth_hash, source)
+      scope.nil? || scope_granted?(scope, source)
     end
 
     def scope_granted?(scope, path)

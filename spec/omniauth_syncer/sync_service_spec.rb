@@ -157,6 +157,20 @@ RSpec.describe OmniauthSyncer::SyncService do
         expect(sync.reload.name).to eq('Alice Smith')
       end
 
+      it 'keeps the value when its scope was granted but the auth hash lacks the key' do
+        config.mappings[:email_verified] = OmniauthSyncer::Mappings::EMAIL_VERIFIED
+        auth['extra'].delete('email_verified')
+
+        expect(sync.reload.email_verified).to be(true)
+      end
+
+      it 'clears a scoped extra key that is present with a nil value' do
+        config.mappings[:email_verified] = OmniauthSyncer::Mappings::EMAIL_VERIFIED
+        auth['extra']['email_verified'] = nil
+
+        expect(sync.reload.email_verified).to be_nil
+      end
+
       it 'accepts extra.scope as a space-separated string' do
         auth['info']['name'] = nil
         auth['extra']['scope'] = 'openid email'
@@ -179,6 +193,12 @@ RSpec.describe OmniauthSyncer::SyncService do
           auth['extra']['raw_info'].delete('name')
 
           expect(sync.reload.name).to eq('Alice Smith')
+        end
+
+        it 'keeps the value when only raw_info has the key' do
+          config.mappings[:email_verified] = OmniauthSyncer::Mappings::EMAIL_VERIFIED
+
+          expect(sync.reload.email_verified).to be(true)
         end
       end
 
@@ -224,6 +244,13 @@ RSpec.describe OmniauthSyncer::SyncService do
       User.create!(uid: uid, email: 'alice@example.com', admin: true)
 
       expect(sync(auth_fixture('auth_hash_0_1_2')).reload.admin).to be(true)
+    end
+
+    it 'leaves admin untouched when strategy 0.2.0 leaves extra.roles out (no userinfo, or /oauth/userinfo)' do
+      User.create!(uid: uid, email: 'alice@example.com', admin: true)
+      auth['extra'].delete('roles')
+
+      expect(sync.reload.admin).to be(true)
     end
 
     it 'handles extra.roles: nil' do

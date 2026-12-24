@@ -20,7 +20,7 @@ Requires Ruby ≥ 3.1 and ActiveSupport ≥ 6.1. The user model must be ActiveRe
 ## Installation
 
 ```ruby
-gem 'omniauth-ssoprovider'
+gem 'omniauth-ssoprovider', '~> 0.2'
 gem 'omniauth_syncer'
 ```
 
@@ -42,7 +42,7 @@ With `omniauth-ssoprovider` 0.2.0, a hub login produces:
     "raw_info"       => { "id" => "<sso_id>", "sub" => "<sso_id>", "name" => "…",
                           "email" => "…", "email_verified" => true, "roles" => ["admin"] },
     "access_token"   => "<RS256 JWT, 10 min>",
-    "refresh_token"  => "<opaque or nil>",
+    "refresh_token"  => "<opaque>",               # only with the offline_access scope
     "expires_at"     => 1758200000,
     "id_token"       => { "sub" => "…", "iss" => "…", "aud" => "…", "nonce" => "…" },
     "roles"          => ["admin"],                # or []
@@ -51,6 +51,9 @@ With `omniauth-ssoprovider` 0.2.0, a hub login produces:
   }
 }
 ```
+
+The strategy leaves a key of `extra` out when the server didn't send its value. A missing `roles` or `email_verified`
+therefore means "unknown".
 
 `omniauth-ssoprovider` 0.1.2 gives the same `provider`, `uid`, `info` and `credentials`. Its `extra` holds only
 `raw_info` and `access_token`. The default mappings work with both versions.
@@ -97,14 +100,14 @@ Two mappings are ready to use for the hub, and neither is enabled by default:
 
 | Constant | Writes |
 | - | - |
-| `Mappings::ADMIN` | `true` or `false` from `extra.roles.include?("admin")`. Leaves the attribute untouched when the auth hash has no `extra.roles`, which is the case with strategy 0.1.2. |
+| `Mappings::ADMIN` | `true` or `false` from `extra.roles.include?("admin")`. Leaves the attribute untouched when the auth hash has no `extra.roles`. |
 | `Mappings::EMAIL_VERIFIED` | `extra.email_verified`. For strategy 0.1.2 use `'extra.raw_info.email_verified'` instead. |
 
 `roles` is the hub's assertion that a user is a hub administrator. It is not an entitlement system.
 
-The hub sends roles only from `/api/v1/userinfo`, so an auth hash without roles means "unknown", not "none". `ADMIN`
-needs the strategy's `user_info_url: '/api/v1/userinfo'`. If the strategy uses `/oauth/userinfo` or has userinfo turned
-off, admins arrive with `roles: []`. `ADMIN` can't tell that from a user without roles, and revokes their flag.
+The hub sends roles only from `/api/v1/userinfo`, the strategy's default `user_info_url`. If the strategy uses
+`/oauth/userinfo` or `userinfo: false`, strategy 0.2.0 leaves `extra.roles` out, and `ADMIN` neither grants nor revokes
+the flag. Strategy 0.1.2 never sets `extra.roles`, so `ADMIN` has no effect there.
 
 ### Nil values and `clear_blank`
 
@@ -112,7 +115,8 @@ off, admins arrive with `roles: []`. `ADMIN` can't tell that from a user without
 
 A `nil` value is skipped by default, which keeps the local value.
 
-With `clear_blank = true`, a `nil` is written only when the provider actually sent the attribute:
+With `clear_blank = true`, a `nil` is written only when the provider actually sent the attribute. A path whose key is
+missing from the auth hash is never cleared. When the key is present with a `nil` value:
 
 - **Scoped paths.** `path_scopes` lists paths that depend on a scope. By default `info.email` and
   `extra.email_verified` need `email`, and `info.name` needs `profile`. Such a path is cleared only when its scope was
@@ -120,7 +124,7 @@ With `clear_blank = true`, a `nil` is written only when the provider actually se
   - When `extra.scope` is present (strategy 0.2.0), the gem reads the granted scopes from it.
   - Otherwise, the gem checks whether `extra.raw_info` has the key. The hub leaves a key out entirely when its scope
     wasn't granted.
-- **Other paths.** A path not in `path_scopes` is cleared when its key is present in the auth hash with a `nil` value.
+- **Other paths.** A path not in `path_scopes` is always cleared.
 - **Callables.** A callable that returns `nil` never clears anything. Return `''` or `false` to clear.
 
 Without this check, a client that didn't request the `email` scope would wipe every user's email on login.
@@ -207,15 +211,16 @@ The gem never stores tokens unless you map them yourself:
 
 It is a private method, so it never becomes a routable action.
 
+The setups below need `omniauth-ssoprovider` 0.2.0 or later, whose defaults already are `user_info_url:
+'/api/v1/userinfo'` and `scope: 'openid profile email'`. Version 0.1.2 needs more options; its
+[upgrade notes](https://github.com/danielefrisanco/omniauth-ssoprovider/blob/main/CHANGELOG.md) list them.
+
 ### With Devise
 
 ```ruby
 # config/initializers/devise.rb (inside Devise.setup)
 config.omniauth :ssoprovider, ENV.fetch('SSO_CLIENT_ID'), ENV.fetch('SSO_CLIENT_SECRET'),
-                strategy_class: OmniAuth::Strategies::SSOProvider,
-                client_options: { site: ENV.fetch('SSO_HUB_URL') },
-                user_info_url: '/api/v1/userinfo',
-                scope: 'openid profile email'
+                client_options: { site: ENV.fetch('SSO_HUB_URL') }
 
 # config/routes.rb
 devise_for :users, controllers: { omniauth_callbacks: 'users/omniauth_callbacks' }
@@ -258,10 +263,8 @@ end
 ```ruby
 # config/initializers/omniauth.rb
 Rails.application.config.middleware.use OmniAuth::Builder do
-  provider OmniAuth::Strategies::SSOProvider, ENV.fetch('SSO_CLIENT_ID'), ENV.fetch('SSO_CLIENT_SECRET'),
-           client_options: { site: ENV.fetch('SSO_HUB_URL') },
-           user_info_url: '/api/v1/userinfo',
-           scope: 'openid profile email'
+  provider :ssoprovider, ENV.fetch('SSO_CLIENT_ID'), ENV.fetch('SSO_CLIENT_SECRET'),
+           client_options: { site: ENV.fetch('SSO_HUB_URL') }
 end
 
 # config/routes.rb
