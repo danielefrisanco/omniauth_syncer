@@ -17,7 +17,6 @@
       "roles": ["admin"]
     },
     "access_token": "eyJhbGciOiJSUzI1NiJ9.fixture.signature",
-    "refresh_token": null,
     "expires_at": 1758200000,
     "id_token": {
       "sub": "0b7e8a52-6c1d-4a39-9f41-2d7c5e1a9b30",

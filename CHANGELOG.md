@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- `clear_blank = true` no longer writes `nil` for a scoped path whose key is missing from the auth hash. A missing key
+  means the value is unknown, even when its scope was granted. `Mappings::EMAIL_VERIFIED` was affected: every login
+  cleared the column with `omniauth-ssoprovider` 0.1.2, which never sets `extra.email_verified`, and with 0.2.0 when the
+  server didn't send the value.
+
+### Documentation
+
+- README and `Mappings::ADMIN`: with `/oauth/userinfo` or `userinfo: false`, `omniauth-ssoprovider` 0.2.0 leaves
+  `extra.roles` out instead of sending `[]`, so `ADMIN` leaves the flag untouched.
+- README and `examples/rails/`: the setup is written for `omniauth-ssoprovider` 0.2.0. It mounts `:ssoprovider` by name,
+  also in Devise, and drops `strategy_class`, `user_info_url` and `scope`.
+
 ## 0.2.1 — 2026-12-24
 
 Documentation, fixtures and CI. The code in `lib/` behaves as in 0.2.0.

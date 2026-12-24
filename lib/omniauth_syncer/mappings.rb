@@ -8,8 +8,9 @@ module OmniauthSyncer
   module Mappings
     # true/false from the hub's role assertion, nil (left untouched) when the
     # auth hash has no extra.roles. The hub sends roles only from
-    # /api/v1/userinfo, so the strategy must use that user_info_url; against
-    # /oauth/userinfo every user, admins included, arrives with roles [].
+    # /api/v1/userinfo, the strategy's default user_info_url. With
+    # /oauth/userinfo or userinfo: false, strategy 0.2.0 leaves the key out, so
+    # the flag is neither granted nor revoked.
     ADMIN = lambda do |auth|
       Array(AuthPath.dig(auth, 'extra.roles')).include?('admin') if AuthPath.key?(auth, 'extra.roles')
     end
